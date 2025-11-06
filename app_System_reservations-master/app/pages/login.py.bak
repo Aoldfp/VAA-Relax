@@ -1,0 +1,118 @@
+import os
+import flet as ft
+from app.mysql_db import mysql
+
+
+def view(page: ft.Page) -> ft.View:
+    def _env_true(name: str, default: str = "0") -> bool:
+        val = os.environ.get(name, default)
+        return str(val).lower() in ("1", "true", "yes", "on")
+
+    def do_login(e: ft.ControlEvent) -> None:
+        email = (email_field.value or "").strip()
+        pwd = (pass_field.value or "").strip()
+        if not email or not pwd:
+            snack("Ingresa email y contraseña")
+            return
+        bypass = _env_true("AUTH_BYPASS", "0")
+        require_ver = _env_true("AUTH_REQUIRE_VERIFICATION", "1")
+        try:
+            user = mysql.verify_usuario(email, pwd)
+        except Exception as ex:
+            if bypass:
+                page.session.set("user", {"email": email, "name": "Dev", "id": 0})
+                page.go("/home")
+                return
+            snack(f"Error de conexión: {ex}")
+            return
+        if not user:
+            if bypass:
+                page.session.set("user", {"email": email, "name": "Dev", "id": 0})
+                page.go("/home")
+                return
+            snack("Credenciales inválidas")
+            return
+        # Exigir verificación de correo
+        if require_ver:
+            # Convertir id de forma segura evitando int(None)
+            uid_val = user.get("id") if isinstance(user, dict) else None
+            try:
+                user_id = int(uid_val) if uid_val is not None else None
+            except Exception:
+                user_id = None
+            try:
+                verified = mysql.is_usuario_verificado(user_id) if user_id is not None else False
+            except Exception as ex:
+                if bypass:
+                    page.session.set("user", user)
+                    page.go("/home")
+                    return
+                snack(f"No se pudo validar verificación: {ex}")
+                return
+            if not verified:
+                if bypass:
+                    page.session.set("user", user)
+                    page.go("/home")
+                    return
+                snack("Verifica tu correo antes de iniciar sesión.")
+                return
+        page.session.set("user", user)
+        page.go("/home")
+
+    def snack(msg: str) -> None:
+        sb = ft.SnackBar(ft.Text(msg))
+        try:
+            setattr(page, "snack_bar", sb)
+            page.snack_bar.open = True  # type: ignore[attr-defined]
+        except Exception:
+            pass
+        page.update()
+
+    # Fondo de la pantalla de Login (iPhone 16 Plus - 2)
+    bg = ft.Image(src="exports/iPhone 16 Plus - 2_2-38.png", fit=ft.ImageFit.COVER)
+
+    email_field = ft.TextField(label="E-mail", autofocus=True)
+    pass_field = ft.TextField(label="Contraseña", password=True, can_reveal_password=True)
+    login_btn = ft.ElevatedButton("Log In", on_click=do_login, expand=True)
+    to_signup = ft.TextButton("Crear cuenta", on_click=lambda e: page.go("/signup"))
+
+    # Zona de formulario alineada a la parte baja de la pantalla
+    form_area = ft.Container(
+        content=ft.Column(
+            [
+                email_field,
+                pass_field,
+                login_btn,
+                ft.Row([
+                    ft.Text("No tienes cuenta?"),
+                    ft.TextButton("Sign Up", on_click=lambda e: page.go("/signup")),
+                ], alignment=ft.MainAxisAlignment.CENTER),
+            ],
+            spacing=10,
+            horizontal_alignment=ft.CrossAxisAlignment.CENTER,
+        ),
+        padding=20,
+        width=360,
+        bgcolor="#FFFFFFAA",  # leve transparencia para legibilidad
+        border_radius=12,
+        alignment=ft.alignment.bottom_center,
+    )
+
+    layout = ft.Stack([
+        ft.Container(content=bg, expand=True),
+        ft.Container(content=form_area, expand=True, alignment=ft.alignment.bottom_center),
+        ft.Container(
+            content=ft.Row([
+                ft.IconButton(icon="arrow_back", on_click=lambda e: page.go("/start"))
+            ], alignment=ft.MainAxisAlignment.START),
+            padding=10,
+        ),
+    ], expand=True)
+
+    return ft.View(
+        route="/login",
+        controls=[layout],
+        vertical_alignment=ft.MainAxisAlignment.CENTER,
+        horizontal_alignment=ft.CrossAxisAlignment.CENTER,
+    )
+

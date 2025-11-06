@@ -1,0 +1,30 @@
+import flet as ft
+
+
+def view(page: ft.Page) -> ft.View:
+    user = page.session.get("user") or {"email": "invitado"}
+
+    def logout(e: ft.ControlEvent) -> None:
+        page.session.remove("user")
+        page.go("/login")
+
+    header = ft.Row([
+        ft.Text(f"Hola, {user.get('email')}", size=18, weight=ft.FontWeight.W_600),
+        ft.IconButton(icon="logout", tooltip="Salir", on_click=logout),
+    ], alignment=ft.MainAxisAlignment.SPACE_BETWEEN)
+
+    body = ft.Column([
+        header,
+        ft.Text("Pantalla principal (demo)", size=22, weight=ft.FontWeight.W_600),
+        ft.Text("Aquí conectaremos la lógica de reservas"),
+    ], spacing=16)
+
+    bg = ft.Image(src="exports/iPhone 16 Plus - 5_2-107.png", fit=ft.ImageFit.COVER)
+
+    layout = ft.Stack([
+        ft.Container(content=bg, expand=True),
+        ft.Container(content=body, padding=16, expand=True),
+    ], expand=True)
+
+    return ft.View(route="/home", controls=[layout])
+
